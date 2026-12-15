@@ -305,17 +305,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::get('approval-peralatan', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'index']);
         Route::get('approval-peralatan/detail/{id}', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'detail']);
-        Route::get('approval-peralatan/detail-cetak/{id}', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'detail_cetak']);
+        Route::get('approval-peralatan/detail-cetak/{id}', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'detail_cetak'])->name('approval-peralatan.detail-cetak');
+        Route::get('approval-peralatan/cetak-pdf/{id}', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'cetak_pdf'])->name('approval-peralatan.cetak-pdf');
         Route::post('approval-peralatan/approve/{id}', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'approve']);
         Route::post('approval-peralatan/tolak/{id}', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'tolak']);
-        Route::get('approval-peralatan/approve', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'approve_peralatan']);
+        Route::get('approval-peralatan/approve', [App\Http\Controllers\Finance\ApprovalPeralatanController::class, 'approve_peralatan'])->name('approval-peralatan.cetak');
 
         Route::get('approval-lpj', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'index']);
         Route::get('approval-lpj/detail/{id}', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'detail']);
-        Route::get('approval-lpj/detail-cetak/{id}', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'detail_cetak']);
+        Route::get('approval-lpj/detail-cetak/{id}', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'detail_cetak'])->name('approval-lpj.detail-cetak');
+        Route::get('approval-lpj/cetak-pdf/{id}', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'cetak_pdf'])->name('approval-lpj.cetak-pdf');
         Route::post('approval-lpj/approve/{id}', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'approve']);
         Route::post('approval-lpj/tolak/{id}', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'tolak']);
-        Route::get('approval-lpj/approve', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'approve_lpj']);
+        Route::get('approval-lpj/approve', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'approve_lpj'])->name('approval-lpj.cetak');
         Route::post('approval-lpj/approve-inventaris/{id}', [App\Http\Controllers\Finance\ApprovalLpjController::class, 'approve_inventaris']);
 
         Route::get('approval-bdd', [App\Http\Controllers\Finance\ApprovalBddController::class, 'index']);
@@ -328,8 +330,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('klaim/detail/{id}', [FinanceKlaimController::class, 'detail']);
         Route::post('klaim/approve/{id}', [FinanceKlaimController::class, 'approve']);
         Route::post('klaim/tolak/{id}', [FinanceKlaimController::class, 'tolak']);
-        Route::get('approval-klaim/detail-cetak/{id}', [FinanceKlaimController::class, 'detail_cetak']);
-        Route::get('approval-klaim/approve', [FinanceKlaimController::class, 'approve_klaim']);
+        Route::get('approval-klaim/detail-cetak/{id}', [FinanceKlaimController::class, 'detail_cetak'])->name('approval-klaim.detail-cetak');
+        Route::get('approval-klaim/cetak-pdf/{id}', [FinanceKlaimController::class, 'cetak_pdf'])->name('approval-klaim.cetak-pdf');
+        Route::get('approval-klaim/approve', [FinanceKlaimController::class, 'approve_klaim'])->name('approval-klaim.cetak');
     });
 
     Route::group(['prefix' => 'pengurus', 'as' => 'pengurus.', 'middleware' => 'role:pengurus'], function () {
