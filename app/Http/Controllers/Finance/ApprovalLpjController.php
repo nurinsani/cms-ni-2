@@ -10,6 +10,8 @@ use App\Models\Branch;
 use App\Models\HistoryApprove;
 use App\Models\TransaksiAp;
 use App\Models\TransaksiKp;
+use App\Services\FinancePrintService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -34,49 +36,33 @@ class ApprovalLpjController extends Controller
         return view('finance.approval.pengajuan-lpj.detail', $data);
     }
 
-    public function detail_cetak($id)
+    public function detail_cetak($id, FinancePrintService $printService)
     {
-        $data['title'] = 'Detail Cetak LPJ';
-        $data['lpj'] = $lpj = Pengajuan::findOrFail($id);
+        $lpj = Pengajuan::with(FinancePrintService::PRINT_RELATIONS)->findOrFail($id);
+        $printData = $printService->buildPrintData($lpj, false);
 
-        $history_approve = HistoryApprove::latest()->first();
-        if ($history_approve == null || empty($history_approve->barcode)) {
-            $nomor_urut = '0001';
-        } else {
-            $barcodeParts = explode('/', $history_approve->barcode);
-            $lastPart = end($barcodeParts);
-            $lastNumber = is_numeric($lastPart) ? (int) $lastPart : 0;
-            $nomor_urut = str_pad($lastNumber + 1, 4, "0", STR_PAD_LEFT);
+        return view('finance.approval.pengajuan-lpj.detail-cetak', array_merge([
+            'title' => 'Preview Cetak LPJ',
+            'lpj' => $lpj,
+        ], $printData));
+    }
+
+    public function cetak_pdf($id, FinancePrintService $printService)
+    {
+        $lpj = Pengajuan::with(FinancePrintService::PRINT_RELATIONS)->findOrFail($id);
+
+        if ($lpj->status_approve !== 'selesai') {
+            return redirect()->back()->with('error', 'Dokumen LPJ ini belum selesai disetujui Finance sehingga belum dapat dicetak.');
         }
 
-        if ($lpj->approval1) {
-            $data['diajukan'] = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->user->id . '/' . $nomor_urut;
-            $data['kode_approve1'] = ($lpj->id ?? '') . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . ($lpj->approval1?->id ?? '') . '/' . $nomor_urut;
-            $data['kode_approve2'] = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->approval2->id . '/' . $nomor_urut;
-            $data['kode_approve3'] = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->approval3->id . '/' . $nomor_urut;
-            $data['kode_approve4'] = $kode_approve4 = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->approval4->id . '/' . $nomor_urut;
-        } else {
-            $data['diajukan'] = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->user->id . '/' . $nomor_urut;
-            $data['kode_approve3'] = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->approval3->id . '/' . $nomor_urut;
-            $data['kode_approve2'] = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->approval2->id . '/' . $nomor_urut;
-            $data['kode_approve4'] = $kode_approve4 = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->approval4->id . '/' . $nomor_urut;
+        $printData = $printService->buildPrintData($lpj, true, 'sudah-cetak-lpj');
 
-            // $data['kode_approve5'] = $lpj->id . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->approval5->id . '/' . $nomor_urut;
+        $pdf = Pdf::loadView('finance.approval.pengajuan-lpj.pdf-lpj', array_merge([
+            'title' => 'LPJ Pembelian - ' . $lpj->nomor,
+            'lpj' => $lpj,
+        ], $printData))->setPaper('a4', 'portrait');
 
-            // $data['kode_approve5'] = $lpj->id ?? '' . '/' . $lpj->updated_at->format('Y-m-d-Hid') . '/' . $lpj->approval5->id ?? '' . '/' . $nomor_urut;
-        }
-
-        HistoryApprove::updateOrCreate([
-            'pengajuan_id' => $lpj->id,
-            'user_id' => $lpj->user_id,
-            'barcode' => $kode_approve4,
-        ]);
-
-        $lpj->update([
-            'status_cetak' => 'sudah-cetak-fpd',
-        ]);
-
-        return view('finance.approval.pengajuan-lpj.detail', $data);
+        return $pdf->stream($printService->safeFilename('LPJ', $lpj));
     }
 
     public function approve(Request $request, $id)
@@ -721,10 +707,47 @@ class ApprovalLpjController extends Controller
         }
     }
 
-    public function approve_lpj()
+    public function approve_lpj(Request $request)
     {
-        $data['title'] = 'Pengajuan LPJ';
-        $data['lpj'] = Pengajuan::where('status_approve', 'selesai')->get();
-        return view('finance.approval.pengajuan-lpj.index', $data);
+        $filter = $request->get('filter', 'semua');
+        if (!in_array($filter, ['semua', 'belum_cetak', 'sudah_cetak'], true)) {
+            $filter = 'semua';
+        }
+
+        $baseQuery = Pengajuan::with([
+            'area',
+            'user',
+            'pengajuan_details.jenis_peralatan.param_peralatan',
+            'pengajuan_details.area',
+            'pengajuan_details.ap',
+        ])->where('status_approve', 'selesai');
+
+        $belumCetakQuery = (clone $baseQuery)->where(function ($q) {
+            $q->whereNull('status_cetak')
+                ->orWhere('status_cetak', '!=', 'sudah-cetak-lpj');
+        });
+
+        $sudahCetakQuery = (clone $baseQuery)->where('status_cetak', 'sudah-cetak-lpj');
+
+        $countSemua = (clone $baseQuery)->count();
+        $countBelumCetak = (clone $belumCetakQuery)->count();
+        $countSudahCetak = (clone $sudahCetakQuery)->count();
+
+        $query = match ($filter) {
+            'belum_cetak' => $belumCetakQuery,
+            'sudah_cetak' => $sudahCetakQuery,
+            default => $baseQuery,
+        };
+
+        $data['title'] = 'Cetak LPJ';
+        $data['filter'] = $filter;
+        $data['countSemua'] = $countSemua;
+        $data['countBelumCetak'] = $countBelumCetak;
+        $data['countSudahCetak'] = $countSudahCetak;
+        $data['lpj'] = $query->orderByDesc('tanggal_pengajuan')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('finance.approval.pengajuan-lpj.cetak-index', $data);
     }
 }

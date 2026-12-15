@@ -8,6 +8,8 @@ use App\Models\Branch;
 use App\Models\HistoryApprove;
 use App\Models\TransaksiAp;
 use App\Models\TransaksiKp;
+use App\Services\FinancePrintService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
@@ -35,54 +37,77 @@ class klaimController extends Controller
         return view('finance.approval.klaim.detail', compact('title', 'pengajuan', 'branch'));
     }
 
-    public function approve_klaim()
-    {   
+    public function approve_klaim(Request $request)
+    {
+        $filter = $request->get('filter', 'semua');
+        if (!in_array($filter, ['semua', 'belum_cetak', 'sudah_cetak'], true)) {
+            $filter = 'semua';
+        }
+
+        $baseQuery = Pengajuan::with([
+            'area',
+            'user',
+            'pengajuan_details.jenis_peralatan.param_peralatan',
+            'pengajuan_details.area',
+            'pengajuan_details.ap',
+        ])->where('status_approve', 'klaim-selesai');
+
+        $belumCetakQuery = (clone $baseQuery)->where(function ($q) {
+            $q->whereNull('status_cetak')
+                ->orWhereNotIn('status_cetak', ['sudah-cetak-klaim', 'sudah-cetak-fpd']);
+        });
+
+        $sudahCetakQuery = (clone $baseQuery)->whereIn('status_cetak', ['sudah-cetak-klaim', 'sudah-cetak-fpd']);
+
+        $countSemua = (clone $baseQuery)->count();
+        $countBelumCetak = (clone $belumCetakQuery)->count();
+        $countSudahCetak = (clone $sudahCetakQuery)->count();
+
+        $query = match ($filter) {
+            'belum_cetak' => $belumCetakQuery,
+            'sudah_cetak' => $sudahCetakQuery,
+            default => $baseQuery,
+        };
+
         $data['title'] = 'Cetak Klaim';
-        $data['pengajuan'] = Pengajuan::where('status_approve', 'klaim-selesai')->orWhere('status_approve', 'lpj-atasan-akunting')->get();
-        return view('finance.approval.pengajuan-peralatan.index', $data);
+        $data['filter'] = $filter;
+        $data['countSemua'] = $countSemua;
+        $data['countBelumCetak'] = $countBelumCetak;
+        $data['countSudahCetak'] = $countSudahCetak;
+        $data['pengajuan'] = $query->orderByDesc('tanggal_pengajuan')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('finance.approval.klaim.cetak-index', $data);
     }
 
-    public function detail_cetak($id)
+    public function detail_cetak($id, FinancePrintService $printService)
     {
-        $data['title'] = 'Detail Cetak Klaim';
-        $data['pengajuan'] = $lpj = Pengajuan::findOrFail($id);
+        $pengajuan = Pengajuan::with(FinancePrintService::PRINT_RELATIONS)->findOrFail($id);
+        $printData = $printService->buildPrintData($pengajuan, false);
 
-        $history_approve = HistoryApprove::latest()->first();
-        if ($history_approve == null || empty($history_approve->barcode)) {
-            $nomor_urut = '0001';
-        } else {
-            $barcodeParts = explode('/', $history_approve->barcode);
-            $lastPart = end($barcodeParts);
-            $lastNumber = is_numeric($lastPart) ? (int) $lastPart : 0;
-            $nomor_urut = str_pad($lastNumber + 1, 4, "0", STR_PAD_LEFT);
+        return view('finance.approval.klaim.detail-cetak', array_merge([
+            'title' => 'Preview Cetak Klaim',
+            'pengajuan' => $pengajuan,
+        ], $printData));
+    }
+
+    public function cetak_pdf($id, FinancePrintService $printService)
+    {
+        $pengajuan = Pengajuan::with(FinancePrintService::PRINT_RELATIONS)->findOrFail($id);
+
+        if ($pengajuan->status_approve !== 'klaim-selesai') {
+            return redirect()->back()->with('error', 'Dokumen Klaim ini belum selesai disetujui Finance sehingga belum dapat dicetak.');
         }
 
-        if ($lpj->approval1) {
-            $data['diajukan'] = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->user->id.'/'.$nomor_urut;
-            $data['kode_approve1'] = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->approval1->id.'/'.$nomor_urut;
-            $data['kode_approve2'] = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->approval2->id.'/'.$nomor_urut;
-            $data['kode_approve3'] = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->approval3->id.'/'.$nomor_urut;
-            $data['kode_approve4'] = $kode_approve4 = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->approval4->id.'/'.$nomor_urut;
-        } else {
-            $data['diajukan'] = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->user->id.'/'.$nomor_urut;
-            $data['kode_approve2'] = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->approval2->id.'/'.$nomor_urut;
-            $data['kode_approve3'] = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->approval3->id.'/'.$nomor_urut;
-            $data['kode_approve4'] = $kode_approve4 = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->approval4->id.'/'.$nomor_urut;
-            // $data['kode_approve5'] = $lpj->id.'/'.$lpj->updated_at->format('Y-m-d-Hid').'/'.$lpj->approval5->id.'/'.$nomor_urut;
+        $printData = $printService->buildPrintData($pengajuan, true, 'sudah-cetak-klaim');
 
-        }
+        $pdf = Pdf::loadView('finance.approval.klaim.pdf-klaim', array_merge([
+            'title' => 'Klaim Pembelian - ' . $pengajuan->nomor,
+            'pengajuan' => $pengajuan,
+        ], $printData))->setPaper('a4', 'portrait');
 
-        HistoryApprove::updateOrCreate([
-            'pengajuan_id' => $lpj->id,
-            'user_id' => $lpj->user_id,
-            'barcode' => $kode_approve4,
-        ]);
-
-        $lpj->update([
-            'status_cetak' => 'sudah-cetak-fpd',
-        ]);
-
-        return view('finance.approval.pengajuan-peralatan.detail-cetak', $data);
+        return $pdf->stream($printService->safeFilename('KLAIM', $pengajuan));
     }
 
     public function approve(Request $request, $id)
