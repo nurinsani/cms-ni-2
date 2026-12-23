@@ -87,6 +87,13 @@
 </li>
 
 <li class="nav-item">
+    <a href="{{ route('it.wa-setting.index') }}" class="nav-link {{ request()->is('it/wa-setting*') ? 'active' : '' }}">
+        <i class="nav-icon fab fa-whatsapp"></i>
+        <p>WA Setting</p>
+    </a>
+</li>
+
+<li class="nav-item">
     <a href="{{ url('/update-password') }}" class="nav-link {{ request()->is('update-password*') ? 'active' : '' }}">
         <i class="nav-icon fas fa-key"></i>
         <p>Ganti Password</p>

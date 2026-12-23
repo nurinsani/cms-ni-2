@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\Http\Controllers\Controller;
 use App\Models\Inventaris;
+use App\Services\WhatsAppService;
 
 class ApprovalLpjController extends Controller
 {
@@ -108,6 +109,9 @@ class ApprovalLpjController extends Controller
 
             $pengajuan->save();
             DB::commit();
+
+            app(WhatsAppService::class)->notifyPengurusApproval($pengajuan, 'lpj-pengurus');
+
             return redirect()->back()->with('success', 'Data berhasil Approve');
         } catch (\Throwable $th) {
             DB::rollback();

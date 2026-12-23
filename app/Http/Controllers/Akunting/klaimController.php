@@ -8,6 +8,7 @@ use App\Models\Admin\Peralatan;
 use App\Models\Branch;
 use App\Models\Inventaris;
 use App\Models\RencanaPenyusutan;
+use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -111,6 +112,8 @@ class klaimController extends Controller
 
             $pengajuan->save();
             DB::commit();
+
+            app(WhatsAppService::class)->notifyPengurusApproval($pengajuan, 'klaim-pengurus');
 
             return redirect()->back()->with('success', 'Data berhasil Approve');
         } catch (\Throwable $th) {

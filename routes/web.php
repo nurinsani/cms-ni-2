@@ -391,6 +391,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('peralatan/klaim', [ItKlaimController::class, 'klaim_peralatan']);
         Route::get('inventaris/klaim', [ItKlaimController::class, 'klaim_inventaris']);
         Route::post('klaim', [ItKlaimController::class, 'klaim_store']);
+
+        Route::get('wa-setting', [App\Http\Controllers\It\WaSettingController::class, 'index'])->name('wa-setting.index');
+        Route::put('wa-setting', [App\Http\Controllers\It\WaSettingController::class, 'update'])->name('wa-setting.update');
+        Route::post('wa-setting/test', [App\Http\Controllers\It\WaSettingController::class, 'testSend'])->name('wa-setting.test');
     });
 
     Route::group(['prefix' => 'atasan-akunting', 'as' => 'atasan-akunting.', 'middleware' => 'role:atasan-akunting'], function () {

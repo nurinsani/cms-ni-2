@@ -114,41 +114,64 @@ class PenyusutanGol2Controller extends Controller
 
             $i = 0;
             $inventaris_gol_2 = InventarisGol2::where('status', 'aktif')->with('susut')->get();
+            $branches = Branch::all()->keyBy('kode_branch');
+            $branchesByArea = Branch::all()->groupBy('code_area');
 
             foreach ($inventaris_gol_2 as $value) {
                 $harga_perolehan = intval($value->harga_perolehan);
-                $penyusutan = intval($value->umur);
+                $penyusutanUmur = intval($value->umur);
                 $kode_branch = $value->kode_branch;
-                $kredit = Branch::firstWhere('kode_branch', $kode_branch);
 
-                if (!$kredit) {
+                $branch = $branches->get($kode_branch);
+                if (!$branch) {
                     continue;
                 }
 
-                $debet = Branch::where('code_area', $kredit->code_area)->get();
-                if ($debet->isEmpty()) {
+                $areaBranches = $branchesByArea->get($branch->code_area);
+                if (!$areaBranches || $areaBranches->isEmpty()) {
                     continue;
                 }
 
-                $hasil_penyusutan = $harga_perolehan > 0 && $penyusutan > 0 ?
-                    (int) round($harga_perolehan / $penyusutan) : 0;
+                $hasil_penyusutan = $harga_perolehan > 0 && $penyusutanUmur > 0
+                    ? (int) round($harga_perolehan / $penyusutanUmur)
+                    : 0;
 
-                $branch = Branch::where('kode_branch', $kode_branch)->first();
+                $totalSusut = $value->penyusutan_ke + count($value->susut);
 
-                if ((count($value->susut) + $value->penyusutan_ke) < 24) {
-                    PenyusutanGol2::create([
-                        'inventaris_gol_2_id' => $value->id,
-                        'user_id' => $value->user_id,
-                        'kode_branch' => $branch->kode_branch,
-                        'gl' => $branch->GL,
-                        'kode_peralatan' => $value->kode_peralatan,
-                        'nama_peralatan' => $value->jenis,
-                        'keterangan' => $value->keterangan,
-                        'tanggal_penyusutan' => date('Y-m-d'),
-                        'penyusutan_per_bulan' => $hasil_penyusutan,
-                        'status_branch' => $value->status_branch
-                    ]);
-                    $i++;
+                if ($totalSusut < 24) {
+                    // Logika untuk penyusutan dua kali jika tanggal perolehan >= 15 dan penyusutan awal 0
+                    if (count($value->susut) == 0 && !empty($value->tanggal_perolehan) && intval(date('d', strtotime($value->tanggal_perolehan))) >= 15) {
+                        $jumlahKali = min(2, 24 - $totalSusut);
+                        for ($j = 0; $j < $jumlahKali; $j++) {
+                            PenyusutanGol2::create([
+                                'inventaris_gol_2_id' => $value->id,
+                                'user_id' => $value->user_id,
+                                'kode_branch' => $branch->kode_branch,
+                                'gl' => $branch->GL,
+                                'kode_peralatan' => $value->kode_peralatan,
+                                'nama_peralatan' => $value->jenis,
+                                'keterangan' => $value->keterangan,
+                                'tanggal_penyusutan' => date('Y-m-d'),
+                                'penyusutan_per_bulan' => $hasil_penyusutan,
+                                'status_branch' => $value->status_branch,
+                            ]);
+                            $i++;
+                        }
+                    } else {
+                        PenyusutanGol2::create([
+                            'inventaris_gol_2_id' => $value->id,
+                            'user_id' => $value->user_id,
+                            'kode_branch' => $branch->kode_branch,
+                            'gl' => $branch->GL,
+                            'kode_peralatan' => $value->kode_peralatan,
+                            'nama_peralatan' => $value->jenis,
+                            'keterangan' => $value->keterangan,
+                            'tanggal_penyusutan' => date('Y-m-d'),
+                            'penyusutan_per_bulan' => $hasil_penyusutan,
+                            'status_branch' => $value->status_branch,
+                        ]);
+                        $i++;
+                    }
                 }
             }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\AtasanAkunting;
 
 use App\Http\Controllers\Controller;
+use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 use App\Models\Admin\Pengajuan;
 use App\Models\Akunting\Transaksi;
@@ -38,6 +39,9 @@ class ApprovalController extends Controller
             $pengajuan->save();
 
             DB::commit();
+
+            app(WhatsAppService::class)->notifyPengurusApproval($pengajuan);
+
             return redirect()->back()->with('success', 'Data berhasil Approve');
         } catch (\Throwable $th) {
             DB::rollback();
