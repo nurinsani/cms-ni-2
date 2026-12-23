@@ -8,6 +8,7 @@ use App\Models\PengajuanHapusBuku;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class ApprovalHapusBukuController extends Controller
@@ -77,6 +78,7 @@ class ApprovalHapusBukuController extends Controller
             $pengajuan->save();
 
             $tanggalApprove = now();
+            $url_api = 'http://192.168.88.4/nurinsani/api/transaksi_cms.php?function=insert_transaksi'; // URL API production
 
             // Buat jurnal dan tandai inventaris sebagai hapus buku
             foreach ($pengajuan->details as $detail) {
@@ -179,6 +181,36 @@ class ApprovalHapusBukuController extends Controller
                     ];
 
                     DB::table('transaksi')->insert($row);
+
+                    $transaksiApi = [
+                        'unit' => $kodeBranch,
+                        'kode_transaksi' => $kodeTransaksi,
+                        'kode_rekening' => $entry['kode_rekening'],
+                        'tanggal_transaksi' => $tanggalApprove->toDateString(),
+                        'jenis_transaksi' => 'Bukti SYSTEM',
+                        'keterangan_transaksi' => $keterangan,
+                        'debet' => $entry['debet'],
+                        'kredit' => $entry['kredit'],
+                        'tanggal_posting' => now()->toDateString(),
+                        'keterangan_posting' => 'Post',
+                        'id_admin' => auth()->id() ?? 1,
+                    ];
+
+                    $response = Http::timeout(30)
+                        ->asForm()
+                        ->withHeaders([
+                            'Accept' => 'application/json',
+                        ])
+                        ->post($url_api, $transaksiApi);
+
+                    if ($response->successful()) {
+                        Log::info('Transaksi hapus buku berhasil dikirim ke API', $response->json() ?? []);
+                    } else {
+                        Log::error('Error API hapus buku', [
+                            'status' => $response->status(),
+                            'response' => $response->json() ?? $response->body(),
+                        ]);
+                    }
                 }
             }
 

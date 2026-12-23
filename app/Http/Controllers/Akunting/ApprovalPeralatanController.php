@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\Admin\Pengajuan;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Controller;
+use App\Services\WhatsAppService;
 use Illuminate\Support\Facades\Log;
 
 class ApprovalPeralatanController extends Controller
@@ -38,6 +39,9 @@ class ApprovalPeralatanController extends Controller
             $pengajuan->approval_2 = auth()->user()->id;
             $pengajuan->save();
             DB::commit();
+
+            app(WhatsAppService::class)->notifyPengurusApproval($pengajuan);
+
             return redirect()->back()->with('success', 'Data berhasil diapprove');
         } catch (\Throwable $th) {
             DB::rollback();

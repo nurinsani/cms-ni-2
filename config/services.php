@@ -31,4 +31,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'whatsapp' => [
+        'url' => env('WA_GATEWAY_URL', 'http://192.168.88.151:3000'),
+        'api_key' => env('WA_API_KEY', 'TOKEN_RAHASIA'),
+        'pengurus_to' => env('WA_PENGURUS_TO', '6285319196216@s.whatsapp.net'),
+        'pengurus_user_id' => env('WA_PENGURUS_USER_ID'),
+    ],
+
 ];
